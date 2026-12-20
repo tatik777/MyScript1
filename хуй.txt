@@ -1,0 +1,446 @@
+local Players = game:GetService("Players")
+local Debris = game:GetService("Debris")
+local UserInputService = game:GetService("UserInputService")
+
+local Player = Players.LocalPlayer
+local Mouse = Player:GetMouse()
+local PlayerGui = Player:WaitForChild("PlayerGui")
+
+local Config = {
+    Enabled = true,
+    AutoGive = false,
+    Cooldown = 3,
+    Amount = 1,
+    JumpPower = 65
+}
+
+local TOOL_PREFIX = "FuseBomb_"
+
+local MESH_ID = "rbxassetid://104516854"
+local TEXTURE_ID = "rbxassetid://111999858263148"
+local ICON_ID = "http://www.roblox.com/Thumbs/Asset.ashx?format=png&width=250&height=250&assetId=70754337097792"
+local BOMB_SCALE = 1.5
+
+local GOLD_GRIP =
+    CFrame.new(-0.60, 0.05, -0.46)
+    * CFrame.Angles(0.5, math.rad(200), 0)
+
+-- BUILD GOLD BOMB
+local function BuildGoldBomb()
+    local Main = Instance.new("Part")
+    Main.Name = "Handle"
+    Main.Size = Vector3.new(1.6, 0.7, 1.3) * BOMB_SCALE
+    Main.Color = Color3.fromRGB(255, 255, 255)
+    Main.Material = Enum.Material.SmoothPlastic
+    Main.CanCollide = true
+    Main.Anchored = false
+    Main.TopSurface = Enum.SurfaceType.Smooth
+    Main.BottomSurface = Enum.SurfaceType.Smooth
+
+    local Mesh = Instance.new("SpecialMesh")
+    Mesh.MeshType = Enum.MeshType.FileMesh
+    Mesh.MeshId = MESH_ID
+    Mesh.TextureId = TEXTURE_ID
+    Mesh.Scale = Vector3.new(BOMB_SCALE, BOMB_SCALE, BOMB_SCALE)
+    Mesh.Parent = Main
+
+    return Main
+end
+
+-- GUI
+local OldGui = PlayerGui:FindFirstChild("FuseBombMenu")
+if OldGui then OldGui:Destroy() end
+
+local GUI = Instance.new("ScreenGui")
+GUI.Name = "FuseBombMenu"
+GUI.ResetOnSpawn = false
+GUI.Parent = PlayerGui
+
+local Toggle = Instance.new("TextButton")
+Toggle.Size = UDim2.fromOffset(65, 40)
+Toggle.Position = UDim2.new(0, 10, 0.5, 0)
+Toggle.Text = "BOMB"
+Toggle.TextSize = 14
+Toggle.BackgroundColor3 = Color3.fromRGB(255, 215, 0)
+Toggle.TextColor3 = Color3.new(0, 0, 0)
+Toggle.Parent = GUI
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.fromOffset(190, 245)
+Frame.Position = UDim2.new(0.5, -95, 0.35, 0)
+Frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+Frame.Visible = false
+Frame.Parent = GUI
+
+Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 10)
+
+-- MOBILE DRAG
+local function MakeDraggable(Object)
+    local Dragging = false
+    local DragStart
+    local StartPosition
+
+    Object.InputBegan:Connect(function(Input)
+        if Input.UserInputType == Enum.UserInputType.MouseButton1
+        or Input.UserInputType == Enum.UserInputType.Touch then
+
+            Dragging = true
+            DragStart = Input.Position
+            StartPosition = Object.Position
+
+            Input.Changed:Connect(function()
+                if Input.UserInputState == Enum.UserInputState.End then
+                    Dragging = false
+                end
+            end)
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(Input)
+        if not Dragging then return end
+
+        if Input.UserInputType == Enum.UserInputType.MouseMovement
+        or Input.UserInputType == Enum.UserInputType.Touch then
+
+            local Delta = Input.Position - DragStart
+
+            Object.Position = UDim2.new(
+                StartPosition.X.Scale,
+                StartPosition.X.Offset + Delta.X,
+                StartPosition.Y.Scale,
+                StartPosition.Y.Offset + Delta.Y
+            )
+        end
+    end)
+end
+
+MakeDraggable(Toggle)
+MakeDraggable(Frame)
+
+local function MakeLabel(Text, Y)
+    local Label = Instance.new("TextLabel")
+    Label.Size = UDim2.new(0.9, 0, 0, 22)
+    Label.Position = UDim2.new(0.05, 0, 0, Y)
+    Label.BackgroundTransparency = 1
+    Label.Text = Text
+    Label.TextColor3 = Color3.new(1, 1, 1)
+    Label.TextSize = 12
+    Label.Parent = Frame
+    return Label
+end
+
+local function MakeInput(Default, Y)
+    local Input = Instance.new("TextBox")
+    Input.Size = UDim2.new(0.9, 0, 0, 27)
+    Input.Position = UDim2.new(0.05, 0, 0, Y)
+    Input.BackgroundColor3 = Color3.fromRGB(65, 65, 65)
+    Input.TextColor3 = Color3.new(1, 1, 1)
+    Input.Text = tostring(Default)
+    Input.TextSize = 13
+    Input.ClearTextOnFocus = false
+    Input.Parent = Frame
+    return Input
+end
+
+local function MakeButton(Text, Y)
+    local Button = Instance.new("TextButton")
+    Button.Size = UDim2.new(0.9, 0, 0, 29)
+    Button.Position = UDim2.new(0.05, 0, 0, Y)
+    Button.BackgroundColor3 = Color3.fromRGB(255, 215, 0)
+    Button.TextColor3 = Color3.new(0, 0, 0)
+    Button.TextSize = 12
+    Button.Text = Text
+    Button.Parent = Frame
+    return Button
+end
+
+MakeLabel("FUSE BOMB SETTINGS", 5)
+
+local CooldownInput = MakeInput(Config.Cooldown, 30)
+local AmountInput = MakeInput(Config.Amount, 82)
+
+MakeLabel("Cooldown / Explosion (sec)", 58)
+MakeLabel("Bomb amount (1-10)", 110)
+
+local EnabledButton = MakeButton("BOMB: ON", 139)
+local AutoButton = MakeButton("AUTO GIVE: OFF", 173)
+local GiveButton = MakeButton("GIVE BOMBS", 207)
+
+Toggle.MouseButton1Click:Connect(function()
+    Frame.Visible = not Frame.Visible
+end)
+
+CooldownInput.FocusLost:Connect(function()
+    local Value = tonumber(CooldownInput.Text)
+
+    if Value and Value >= 0 then
+        Config.Cooldown = math.clamp(Value, 0, 60)
+    else
+        CooldownInput.Text = tostring(Config.Cooldown)
+    end
+end)
+
+AmountInput.FocusLost:Connect(function()
+    local Value = tonumber(AmountInput.Text)
+
+    if Value then
+        Config.Amount = math.clamp(math.floor(Value), 1, 10)
+    end
+
+    AmountInput.Text = tostring(Config.Amount)
+end)
+
+-- WARNING IMAGE
+local function AddWarningImage(Bomb)
+    local Billboard = Instance.new("BillboardGui")
+    Billboard.Name = "BombWarning"
+    Billboard.Adornee = Bomb
+    Billboard.Size = UDim2.fromOffset(55, 55)
+    Billboard.StudsOffset = Vector3.new(0, 0.25, 0)
+    Billboard.AlwaysOnTop = false
+    Billboard.LightInfluence = 0
+    Billboard.MaxDistance = math.huge
+    Billboard.Parent = Bomb
+
+    local Image = Instance.new("ImageLabel")
+    Image.Name = "WarningImage"
+    Image.BackgroundTransparency = 1
+    Image.BorderSizePixel = 0
+    Image.Size = UDim2.fromOffset(55, 55)
+    Image.Image = "rbxassetid://104564194"
+    Image.ScaleType = Enum.ScaleType.Fit
+    Image.Parent = Billboard
+
+    task.spawn(function()
+        local StartTime = os.clock()
+
+        while Bomb and Bomb.Parent do
+            local Elapsed = os.clock() - StartTime
+            local Speed = Elapsed >= 1.5 and 0.1 or 0.3
+
+            Billboard.Enabled = true
+            task.wait(Speed)
+
+            if not Bomb or not Bomb.Parent then break end
+
+            Billboard.Enabled = false
+            task.wait(Speed)
+        end
+    end)
+
+    return Billboard
+end
+
+-- PARTICLE CONFETTI EXPLOSION
+local function MakeConfetti(Position)
+    local ConfettiPart = Instance.new("Part")
+    ConfettiPart.Name = "ConfettiBurst"
+    ConfettiPart.Size = Vector3.new(0.2, 0.2, 0.2)
+    ConfettiPart.Transparency = 1
+    ConfettiPart.Anchored = true
+    ConfettiPart.CanCollide = false
+    ConfettiPart.CanTouch = false
+    ConfettiPart.CanQuery = false
+    ConfettiPart.Position = Position
+    ConfettiPart.Parent = workspace
+
+    local Confetti = Instance.new("ParticleEmitter")
+    Confetti.Name = "Confetti"
+    Confetti.Parent = ConfettiPart
+    Confetti.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+    Confetti.Rate = 0
+    Confetti.Lifetime = NumberRange.new(2, 3)
+    Confetti.Speed = NumberRange.new(16, 28)
+    Confetti.Drag = 1
+    Confetti.Acceleration = Vector3.new(0, -10, 0)
+    Confetti.SpreadAngle = Vector2.new(180, 180)
+    Confetti.Rotation = NumberRange.new(0, 360)
+    Confetti.RotSpeed = NumberRange.new(-500, 500)
+
+    Confetti.Size = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.26),
+        NumberSequenceKeypoint.new(0.35, 0.22),
+        NumberSequenceKeypoint.new(0.75, 0.14),
+        NumberSequenceKeypoint.new(1, 0.02)
+    })
+
+    Confetti.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0),
+        NumberSequenceKeypoint.new(0.75, 0),
+        NumberSequenceKeypoint.new(1, 1)
+    })
+
+    Confetti.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 80)),
+        ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 220, 60)),
+        ColorSequenceKeypoint.new(0.4, Color3.fromRGB(80, 255, 120)),
+        ColorSequenceKeypoint.new(0.6, Color3.fromRGB(80, 180, 255)),
+        ColorSequenceKeypoint.new(0.8, Color3.fromRGB(220, 80, 255)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255))
+    })
+
+    Confetti:Emit(350)
+    Debris:AddItem(ConfettiPart, 5)
+end
+
+-- GIVE BOMB
+local function GiveBomb(Index)
+    local Backpack = Player:FindFirstChildOfClass("Backpack")
+    if not Backpack then return end
+
+    local Tool = Instance.new("Tool")
+    Tool.Name = TOOL_PREFIX .. Index
+    Tool.RequiresHandle = true
+    Tool.CanBeDropped = false
+    Tool.TextureId = ICON_ID
+    Tool.Grip = GOLD_GRIP
+
+    local Handle = BuildGoldBomb()
+    Handle.Parent = Tool
+
+    local CanUse = true
+
+    Tool.Activated:Connect(function()
+        if not Config.Enabled or not CanUse then return end
+
+        local Character = Player.Character
+        local HRP = Character and Character:FindFirstChild("HumanoidRootPart")
+
+        if not HRP then return end
+
+        CanUse = false
+
+        -- JUMP
+        HRP.AssemblyLinearVelocity = Vector3.new(
+            HRP.AssemblyLinearVelocity.X,
+            Config.JumpPower,
+            HRP.AssemblyLinearVelocity.Z
+        )
+
+        -- CREATE BOMB
+        local Bomb = BuildGoldBomb()
+        Bomb.Name = "DroppedFuseBomb"
+        Bomb.CFrame = HRP.CFrame * CFrame.new(0, -2.5, -1)
+        Bomb.Parent = workspace
+
+        AddWarningImage(Bomb)
+
+        -- THROW
+        local Direction = Mouse.Hit.Position - Bomb.Position
+
+        if Direction.Magnitude < 0.01 then
+            Direction = HRP.CFrame.LookVector
+        else
+            Direction = Direction.Unit
+        end
+
+        local Velocity = Instance.new("BodyVelocity")
+        Velocity.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+        Velocity.Velocity = Direction * 25 + Vector3.new(0, 10, 0)
+        Velocity.Parent = Bomb
+
+        Debris:AddItem(Velocity, 0.1)
+
+        -- HIDE HELD BOMB
+        local OriginalTransparency = {}
+
+        for _, Part in ipairs(Tool:GetDescendants()) do
+            if Part:IsA("BasePart") then
+                OriginalTransparency[Part] = Part.Transparency
+                Part.Transparency = 1
+            end
+        end
+
+        -- EXPLOSION TIMER
+        local ExplosionTime = Config.Cooldown
+
+        task.delay(ExplosionTime, function()
+            if Bomb and Bomb.Parent then
+                local Position = Bomb.Position
+                Bomb:Destroy()
+
+                MakeConfetti(Position)
+            end
+        end)
+
+        -- RESTORE AFTER COOLDOWN
+        task.delay(ExplosionTime, function()
+            for Part, Transparency in pairs(OriginalTransparency) do
+                if Part and Part.Parent then
+                    Part.Transparency = Transparency
+                end
+            end
+
+            CanUse = true
+        end)
+    end)
+
+    Tool.Parent = Backpack
+end
+
+-- GIVE MULTIPLE BOMBS
+local function GiveBombs()
+    if not Config.Enabled then return end
+
+    for i = 1, Config.Amount do
+        GiveBomb(i)
+    end
+end
+
+-- CLEAR TOOLS
+local function ClearBombs()
+    local Backpack = Player:FindFirstChildOfClass("Backpack")
+    local Character = Player.Character
+
+    for _, Container in ipairs({Backpack, Character}) do
+        if Container then
+            for _, Item in ipairs(Container:GetChildren()) do
+                if Item:IsA("Tool")
+                and Item.Name:match("^FuseBomb_") then
+                    Item:Destroy()
+                end
+            end
+        end
+    end
+end
+
+-- BUTTONS
+EnabledButton.MouseButton1Click:Connect(function()
+    Config.Enabled = not Config.Enabled
+
+    EnabledButton.Text = Config.Enabled
+        and "BOMB: ON"
+        or "BOMB: OFF"
+
+    if not Config.Enabled then
+        ClearBombs()
+    elseif Config.AutoGive then
+        GiveBombs()
+    end
+end)
+
+AutoButton.MouseButton1Click:Connect(function()
+    Config.AutoGive = not Config.AutoGive
+
+    AutoButton.Text = Config.AutoGive
+        and "AUTO GIVE: ON"
+        or "AUTO GIVE: OFF"
+
+    if Config.AutoGive then
+        GiveBombs()
+    end
+end)
+
+GiveButton.MouseButton1Click:Connect(GiveBombs)
+
+-- RESPAWN
+Player.CharacterAdded:Connect(function()
+    task.wait(1)
+
+    if Config.Enabled and Config.AutoGive then
+        GiveBombs()
+    end
+end)
+
+-- INITIAL GIVE
+GiveBombs()
