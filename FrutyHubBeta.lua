@@ -1,10 +1,3 @@
-if getgenv().FrutyHub_Authorized ~= string.char(70,82,85,84,89,95,55,55,55) then
-    return
-n
-end
-
-
-
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
