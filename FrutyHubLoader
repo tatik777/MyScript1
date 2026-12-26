@@ -1,0 +1,427 @@
+-- FrutyHub Loader
+local WHITELIST_URL = "https://raw.githubusercontent.com/tatik777/FrutyHubCheck/main/whitelist.txt"
+
+local Players = game:GetService("Players")
+local RbxAnalyticsService = game:GetService("RbxAnalyticsService")
+local LocalPlayer = Players.LocalPlayer
+
+-- ПРОВЕРКА БЕЛОГО СПИСКА (до открытия окна)
+local clientId = RbxAnalyticsService:GetClientId()
+
+local success, whitelistData = pcall(function()
+    return game:HttpGet(WHITELIST_URL)
+end)
+
+if not success or not whitelistData then
+    LocalPlayer:Kick("\n[FrutyHub]\nОшибка подключения к серверу.\nConnection error.")
+    return
+end
+
+if not string.find(whitelistData, clientId, 1, true) then
+    if setclipboard then
+        pcall(setclipboard, clientId)
+    end
+    LocalPlayer:Kick("\n[FrutyHub]\nВас нет в белом списке! Ваш ID скопирован в буфер обмена.\nYou are not whitelisted! Your ID has been copied to clipboard.")
+    return
+end
+
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local old = LocalPlayer:WaitForChild("PlayerGui"):FindFirstChild("FrutyHubLoader")
+if old then old:Destroy() end
+
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local Orange = Color3.fromRGB(255, 140, 0)
+
+local function New(class, parent, props)
+    local obj = Instance.new(class)
+    for k, v in pairs(props or {}) do obj[k] = v end
+    obj.Parent = parent
+    return obj
+end
+
+local function Corner(obj, radius)
+    New("UICorner", obj, {CornerRadius = UDim.new(0, radius)})
+end
+
+local function Tween(obj, time, props, style, direction)
+    local t = TweenService:Create(obj, TweenInfo.new(
+        time, style or Enum.EasingStyle.Quart, direction or Enum.EasingDirection.Out
+    ), props)
+    t:Play()
+    return t
+end
+
+-- Иконки рисуются из рамок на сетке 24x24, поэтому не зависят от шрифта
+local function Icon(parent, size, position, color, thickness)
+    local box = New("Frame", parent, {
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = position,
+        Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1
+    })
+    local k = size / 24
+    local function Path(points, closed)
+        local count = closed and #points or #points - 1
+        for i = 1, count do
+            local a, b = points[i], points[i % #points + 1]
+            local dx, dy = b[1] - a[1], b[2] - a[2]
+            local length = math.sqrt(dx * dx + dy * dy) * k + thickness * 0.6
+            New("Frame", box, {
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.fromScale((a[1] + b[1]) / 48, (a[2] + b[2]) / 48),
+                Size = UDim2.fromScale(length / size, thickness / size),
+                Rotation = math.deg(math.atan2(dy, dx)),
+                BackgroundColor3 = color, BorderSizePixel = 0
+            })
+        end
+    end
+    local function Circle(x, y, r)
+        local c = New("Frame", box, {
+            AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(x / 24, y / 24),
+            Size = UDim2.fromScale(r / 12, r / 12), BackgroundTransparency = 1
+        })
+        New("UICorner", c, {CornerRadius = UDim.new(1, 0)})
+        New("UIStroke", c, {Color = color, Thickness = thickness}):SetAttribute("Icon", true)
+    end
+    return box, Path, Circle
+end
+
+local Gui = New("ScreenGui", PlayerGui, {
+    Name = "FrutyHubLoader", ResetOnSpawn = false, IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    DisplayOrder = 2147483647
+})
+
+-- запуск основного скрипта (объявлено после Gui, чтобы он был виден)
+local launched = false
+local function OnAccess()
+    if launched then return end
+    launched = true
+    Gui:Destroy()
+    getgenv().FrutyHub_Authorized = string.char(70,82,85,84,89,95,55,55,55)
+    local url = string.char(104,116,116,112,115,58,47,47,114,97,119,46,103,105,116,104,117,98,117,115,101,114,99,111,110,116,101,110,116,46,99,111,109,47,116,97,116,105,107,55,55,55,47,77,121,83,99,114,105,112,116,49,47,109,97,105,110,47,70,114,117,116,121,72,117,98,66,101,116,97,46,108,117,97)
+    local ok, message = pcall(function()
+        loadstring(game:HttpGet(url))()
+    end)
+    if not ok then
+        warn("FrutyHub: не удалось запустить скрипт: " .. tostring(message))
+    end
+end
+
+-- Шрифт Inter на всех надписях хаба
+local INTER = "rbxassetid://12187365364"
+local buttonsLocked = false
+Gui.DescendantAdded:Connect(function(obj)
+    if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+        local weight = obj.Font == Enum.Font.GothamBold
+            and Enum.FontWeight.SemiBold or Enum.FontWeight.Medium
+        obj.FontFace = Font.new(INTER, weight)
+    end
+end)
+
+local resizing = false
+local resizeDots = {}
+local function Drag(obj, handle, lockable)
+    local active, start, origin, lastInput
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            if lockable and buttonsLocked then return end
+            active, start, origin = true, input.Position, obj.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then active = false end
+            end)
+        end
+    end)
+    handle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch then
+            lastInput = input
+        end
+    end)
+    UIS.InputChanged:Connect(function(input)
+        if active and input == lastInput and not (lockable and resizing) then
+            local d = input.Position - start
+            obj.Position = UDim2.new(
+                origin.X.Scale, origin.X.Offset + d.X,
+                origin.Y.Scale, origin.Y.Offset + d.Y
+            )
+        end
+    end)
+end
+
+-- Floating open button
+local Open = New("TextButton", Gui, {
+    Name = "OpenButton", ZIndex = 50, AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(180, 44),
+    Position = UDim2.new(0.5, 0, 0, 8),
+    BackgroundColor3 = Color3.fromRGB(20, 14, 14), BackgroundTransparency = 0.1,
+    BorderSizePixel = 0, Text = "", AutoButtonColor = false
+})
+Corner(Open, 30)
+New("UIStroke", Open, {
+    Color = Orange, Thickness = 2.35,
+    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+})
+
+do -- содержимое кнопки открытия
+    -- кнопка перемещения (слева)
+    local MoveHandle = New("TextButton", Open, {
+        Size = UDim2.fromOffset(44, 44), BackgroundTransparency = 1,
+        Text = "", AutoButtonColor = false
+    })
+
+    local _, Path = Icon(MoveHandle, 17, UDim2.fromScale(0.5, 0.5), Orange, 1.3)
+    Path({{12, 2}, {12, 22}})
+    Path({{2, 12}, {22, 12}})
+    Path({{9, 5}, {12, 2}, {15, 5}})
+    Path({{9, 19}, {12, 22}, {15, 19}})
+    Path({{5, 9}, {2, 12}, {5, 15}})
+    Path({{19, 9}, {22, 12}, {19, 15}})
+
+    -- разделитель
+    New("Frame", Open, {
+        Position = UDim2.fromOffset(45, 0), Size = UDim2.new(0, 1, 1, 0),
+        BackgroundColor3 = Color3.fromRGB(80, 65, 60), BorderSizePixel = 0
+    })
+
+    -- звезда, такая же как в меню
+    local _, StarPath, StarCircle = Icon(Open, 20, UDim2.fromOffset(66, 22), Orange, 1.6)
+    StarPath({{11, 3}, {13.5, 10.5}, {20, 13}, {13.5, 15.5}, {11, 22}, {8.5, 15.5}, {2, 13}, {8.5, 10.5}}, true)
+    StarPath({{20, 1}, {20, 7}})
+    StarPath({{17, 4}, {23, 4}})
+    StarCircle(4, 21, 1.8)
+
+    -- название без обводки
+    New("TextLabel", Open, {
+        Position = UDim2.fromOffset(79, 0), Size = UDim2.new(1, -87, 1, 0),
+        BackgroundTransparency = 1, Text = "Loader",
+        TextColor3 = Color3.new(1, 1, 1), TextSize = 17,
+        Font = Enum.Font.GothamMedium
+    })
+
+    Drag(Open, MoveHandle)
+end
+
+-- Main window
+local Menu = New("Frame", Gui, {
+    Name = "MainMenu", AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(598, 470),
+    BackgroundColor3 = Color3.fromRGB(10, 4, 4), BackgroundTransparency = 0.03,
+    BorderSizePixel = 0, Visible = false, ClipsDescendants = true
+})
+Corner(Menu, 18)
+New("UIStroke", Menu, {Color = Orange, Thickness = 2})
+local Scale = New("UIScale", Menu, {Scale = 1})
+local function FitScale()
+    local view = workspace.CurrentCamera.ViewportSize
+    return math.min(view.X * 0.8 / 598, view.Y * 0.86 / 470)
+end
+
+local Header = New("Frame", Menu, {Size = UDim2.new(1, 0, 0, 44), BackgroundTransparency = 1})
+do
+    local _, Path, Circle = Icon(Header, 20, UDim2.fromOffset(24, 22), Orange, 1.6)
+    Path({{11, 3}, {13.5, 10.5}, {20, 13}, {13.5, 15.5}, {11, 22}, {8.5, 15.5}, {2, 13}, {8.5, 10.5}}, true)
+    Path({{20, 1}, {20, 7}})
+    Path({{17, 4}, {23, 4}})
+    Circle(4, 21, 1.8)
+end
+New("TextLabel", Header, {
+    Position = UDim2.fromOffset(50, 0), Size = UDim2.new(0, 200, 1, 0),
+    BackgroundTransparency = 1, Text = "FrutyHub Loader", TextColor3 = Color3.new(1, 1, 1),
+    TextSize = 13, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left
+})
+Drag(Menu, Header)
+
+local function HeaderButton(x)
+    local button = New("TextButton", Header, {
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, x, 0, 22),
+        Size = UDim2.fromOffset(32, 32), BackgroundTransparency = 1,
+        Text = "", AutoButtonColor = false
+    })
+    local _, Path = Icon(button, 16, UDim2.fromScale(0.5, 0.5), Orange, 1.4)
+    return button, Path
+end
+local Minimize, MinimizePath = HeaderButton(-99)
+MinimizePath({{4, 12}, {20, 12}})
+local Fullscreen, FullPath = HeaderButton(-60)
+FullPath({{3, 8}, {3, 3}, {8, 3}})
+FullPath({{16, 3}, {21, 3}, {21, 8}})
+FullPath({{21, 16}, {21, 21}, {16, 21}})
+FullPath({{8, 21}, {3, 21}, {3, 16}})
+local Close, ClosePath = HeaderButton(-22)
+ClosePath({{5, 5}, {19, 19}})
+ClosePath({{19, 5}, {5, 19}})
+
+-- Sidebar
+local Gray = Color3.fromRGB(150, 140, 140)
+local Sidebar = New("Frame", Menu, {
+    Position = UDim2.fromOffset(6, 45), Size = UDim2.new(0, 165, 1, -51),
+    BackgroundTransparency = 1, BorderSizePixel = 0
+})
+-- CanvasGroup обрезает и плавно растворяет вкладки вместе с иконками
+local TabHolder = New("CanvasGroup", Sidebar, {
+    Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 30),
+    BackgroundTransparency = 1, BorderSizePixel = 0
+})
+local function MakeNavButton(text, y)
+    local b = New("TextButton", TabHolder, {
+        Position = UDim2.fromOffset(0, y), Size = UDim2.new(1, 0, 0, 30),
+        BackgroundColor3 = Color3.fromRGB(30, 20, 18), BackgroundTransparency = 1,
+        BorderSizePixel = 0, Text = "", AutoButtonColor = false
+    })
+    Corner(b, 15)
+    local label = New("TextLabel", b, {
+        Position = UDim2.fromOffset(31, 0), Size = UDim2.new(1, -36, 1, 0),
+        BackgroundTransparency = 1, Text = text, TextColor3 = Gray,
+        TextSize = 11, Font = Enum.Font.GothamMedium,
+        TextXAlignment = Enum.TextXAlignment.Left
+    })
+    local _, Path, Circle = Icon(b, 14, UDim2.fromOffset(16, 15), Orange, 1.3)
+    return b, label, Path, Circle
+end
+local LoaderTab, LoaderText, PlayPath = MakeNavButton("Loader", 0)
+PlayPath({{6, 3}, {21, 12}, {6, 21}}, true)
+LoaderTab.BackgroundTransparency = 0
+LoaderText.TextColor3 = Color3.new(1, 1, 1)
+
+-- Content pages
+local Content = New("Frame", Menu, {
+    Name = "MainContent", Position = UDim2.fromOffset(177, 45),
+    Size = UDim2.new(1, -183, 1, -51),
+    BackgroundColor3 = Color3.fromRGB(22, 16, 16), BorderSizePixel = 0
+})
+Corner(Content, 9)
+
+local LoaderPage = New("Frame", Content, {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1})
+New("TextLabel", LoaderPage, {
+    Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 25),
+    BackgroundTransparency = 1, Text = "Loader", TextColor3 = Orange,
+    TextSize = 15, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left
+})
+
+local Execute = New("TextButton", LoaderPage, {
+    Position = UDim2.fromOffset(12, 42), Size = UDim2.new(1, -24, 0, 46),
+    BackgroundColor3 = Color3.fromRGB(38, 29, 29), BackgroundTransparency = 0.1,
+    BorderSizePixel = 0, Text = ""
+})
+Corner(Execute, 23)
+New("TextLabel", Execute, {
+    Position = UDim2.fromOffset(18, 0), Size = UDim2.new(1, -60, 1, 0),
+    BackgroundTransparency = 1, Text = "Execute Script", TextColor3 = Orange,
+    TextSize = 14, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left
+})
+do
+    local _, Path = Icon(Execute, 18, UDim2.new(1, -28, 0.5, 0), Orange, 1.6)
+    Path({{6, 3}, {21, 12}, {6, 21}}, true)
+end
+Execute.Activated:Connect(OnAccess)
+
+-- Open/close menu
+local menuOpen, animating = false, false
+-- меню вылетает из кнопки открытия и убирается обратно в неё
+local function ButtonCenter()
+    local p = Open.Position
+    return UDim2.new(p.X.Scale, p.X.Offset, p.Y.Scale, p.Y.Offset + 22)
+end
+local function ShowMenu()
+    if animating then return end
+    animating, menuOpen = true, true
+    Open.Visible = false
+    Menu.Position = ButtonCenter()
+    Scale.Scale = 0.05
+    Menu.Visible = true
+    Tween(Menu, 0.4, {Position = UDim2.fromScale(0.5, 0.5)})
+    Tween(Scale, 0.4, {Scale = FitScale()}, Enum.EasingStyle.Back).Completed:Wait()
+    animating = false
+end
+local function HideMenu()
+    if animating or not menuOpen then return end
+    animating, menuOpen = true, false
+    Tween(Menu, 0.3, {Position = ButtonCenter()}, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+    Tween(Scale, 0.3, {Scale = 0.05}, Enum.EasingStyle.Back, Enum.EasingDirection.In).Completed:Wait()
+    Menu.Visible = false
+    Open.Visible = true
+    animating = false
+end
+Open.Activated:Connect(function()
+    if menuOpen then HideMenu() else ShowMenu() end
+end)
+Minimize.Activated:Connect(HideMenu)
+
+-- Fullscreen
+local fullscreen = false
+Fullscreen.Activated:Connect(function()
+    fullscreen = not fullscreen
+    local view, k = workspace.CurrentCamera.ViewportSize, FitScale()
+    Menu.Position = UDim2.fromScale(0.5, 0.5)
+    Tween(Menu, 0.2, {Size = fullscreen
+        and UDim2.fromOffset(view.X * 0.97 / k, view.Y * 0.94 / k)
+        or UDim2.fromOffset(598, 470)})
+end)
+
+-- Close confirmation (затемняет только само меню)
+local Dim = New("TextButton", Menu, {
+    Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+    BackgroundTransparency = 1, BorderSizePixel = 0, Text = "", Visible = false,
+    AutoButtonColor = false, ZIndex = 19
+})
+Corner(Dim, 18)
+-- TextButton, чтобы нажатие по самому окну не попадало на затемнение
+local Confirm = New("TextButton", Menu, {
+    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.fromOffset(272, 128), BackgroundColor3 = Color3.fromRGB(62, 32, 10),
+    BorderSizePixel = 0, Text = "", Visible = false,
+    AutoButtonColor = false, ZIndex = 20
+})
+Corner(Confirm, 26)
+local ConfirmScale = New("UIScale", Confirm, {Scale = 1})
+New("TextLabel", Confirm, {
+    Position = UDim2.fromOffset(16, 14), Size = UDim2.new(1, -32, 0, 20),
+    BackgroundTransparency = 1, Text = "Close Window",
+    TextColor3 = Color3.new(1, 1, 1), TextSize = 15,
+    Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left
+})
+New("TextLabel", Confirm, {
+    Position = UDim2.fromOffset(16, 42), Size = UDim2.new(1, -32, 0, 34),
+    BackgroundTransparency = 1,
+    Text = "Do you want to close this window? You will not be able to open it again.",
+    TextColor3 = Color3.fromRGB(190, 165, 145), TextSize = 12, TextWrapped = true,
+    Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Left,
+    TextYAlignment = Enum.TextYAlignment.Top
+})
+local function ConfirmButton(text, x, color)
+    local b = New("TextButton", Confirm, {
+        Position = UDim2.fromOffset(x, 88), Size = UDim2.fromOffset(123, 30),
+        BackgroundColor3 = color, BorderSizePixel = 0, Text = text,
+        TextColor3 = Color3.new(1, 1, 1), TextSize = 12,
+        Font = Enum.Font.GothamBold, AutoButtonColor = false
+    })
+    Corner(b, 15)
+    return b
+end
+local No = ConfirmButton("Cancel", 10, Color3.fromRGB(82, 48, 24))
+local Yes = ConfirmButton("Close Window", 139, Color3.fromRGB(176, 90, 18))
+local warningBusy = false
+local function ShowWarning()
+    if warningBusy then return end
+    warningBusy = true
+    Dim.Visible, Confirm.Visible = true, true
+    ConfirmScale.Scale = 0.85
+    Tween(Dim, 0.2, {BackgroundTransparency = 0.4})
+    Tween(ConfirmScale, 0.2, {Scale = 1}).Completed:Wait()
+    warningBusy = false
+end
+local function HideWarning()
+    if warningBusy then return end
+    warningBusy = true
+    Tween(Dim, 0.15, {BackgroundTransparency = 1})
+    Tween(ConfirmScale, 0.15, {Scale = 0.85}).Completed:Wait()
+    Confirm.Visible, Dim.Visible = false, false
+    warningBusy = false
+end
+Close.Activated:Connect(ShowWarning)
+No.Activated:Connect(HideWarning)
+Dim.Activated:Connect(HideWarning)
+Yes.Activated:Connect(function()
+    Gui:Destroy()
+end)
