@@ -1,5 +1,9 @@
 -- FRUTY HUB v2 | COMPACT UI + ESP PAGE + PLAYER PAGE + SERVER ONLINE + ANTI FLING
 -- LocalScript for Roblox. Player "Select" teleports to a player for 1 second and back.
+if getgenv().FrutyHub_Authorized ~= "FRUTY_777" then
+    return game:GetService("Players").LocalPlayer:Kick("\n[FrutyHub]\nЗапускайте скрипт только через официальный Loader!\nPlease run the script via the official Loader!")
+end
+getgenv().FrutyHub_Authorized = nil
 
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
